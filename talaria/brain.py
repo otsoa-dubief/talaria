@@ -98,7 +98,7 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-from . import agenda, gestures, live, live_rtc, safety
+from . import agenda, gestures, live, live_rtc, local_voice, safety
 from . import sound as volume
 from .context import BEHIND
 from .i18n import lang, short
@@ -3389,9 +3389,21 @@ def _serve(setting: Callable[[str, Any], Any], calls: Calls, *, stdin: Any = Non
                 direct.did(message)
             elif kind == "note":
                 brain.note(str(message.get("text") or ""))
+            elif kind == "transcribe":
+                ref = str(message.get("ref") or "")
+                latest_stt[0] = ref
+                t = threading.Thread(target=transcribe_here, args=(message,), daemon=True)
+                voice_threads[:] = [w for w in voice_threads if w.is_alive()] + [t]
+                t.start()
+            elif kind == "speak":
+                if str(setting("local_tts", "off") or "off").strip().lower() != "off":
+                    t = threading.Thread(target=speak_here, args=(message,), daemon=True)
+                    voice_threads[:] = [w for w in voice_threads if w.is_alive()] + [t]
+                    t.start()
             elif kind == "quit":
                 leaving.set()
                 cancelled.add(str(current.get("id")))
+                local_voice.cancel_active()
                 brain.abort()
                 break
         tasks.put(None)
@@ -3406,6 +3418,45 @@ def _serve(setting: Callable[[str, Any], Any], calls: Calls, *, stdin: Any = Non
     voice: dict[str, Any] = {}     # the voice session the last request came from
     current: dict[str, str] = {}   # the request being thought about, for abort
     swap: dict[str, Any] = {}      # a model or effort just chosen: used from the next request on
+    stt_lock = threading.Lock()
+    tts_lock = threading.Lock()
+    latest_stt: list[str] = [""]
+    swept_stt: list[bool] = [False]
+    voice_threads: list[threading.Thread] = []
+
+    def transcribe_here(message: dict[str, Any]) -> None:
+        ref = str(message.get("ref") or "")
+        audio_b64 = str(message.get("audio") or "")
+        language = str(message.get("lang") or "")
+        with stt_lock:
+            if not swept_stt[0]:
+                swept_stt[0] = True
+                local_voice.sweep_stale_temp()
+            if leaving.is_set() or (ref and latest_stt[0] and latest_stt[0] != ref):
+                return
+            try:
+                res = local_voice.transcribe_b64(audio_b64, setting, language=language, cancelled=leaving.is_set)
+            except Exception as exc:  # noqa: BLE001 - reported back to companion
+                res = {"ok": False, "error": live_rtc._scrub(exc)}
+            if not res.get("ok") and res.get("error"):
+                res = {**res, "error": live_rtc._scrub(str(res["error"]))}
+            if not leaving.is_set():
+                send({"type": "transcribed", "ref": ref, **res})
+
+    def speak_here(message: dict[str, Any]) -> None:
+        ref = str(message.get("ref") or "")
+        words = str(message.get("text") or "")
+        with tts_lock:
+            if leaving.is_set():
+                return
+            try:
+                res = local_voice.synthesize(words, setting)
+            except Exception as exc:  # noqa: BLE001
+                res = {"ok": False, "error": live_rtc._scrub(exc)}
+            if not res.get("ok") and res.get("error"):
+                res = {**res, "error": live_rtc._scrub(str(res["error"]))}
+            if not leaving.is_set():
+                send({"type": "spoken", "ref": ref, **res})
 
     def choose_here(message: dict[str, Any]) -> None:
         fields = commands.choice(message)
@@ -3505,9 +3556,16 @@ def _serve(setting: Callable[[str, Any], Any], calls: Calls, *, stdin: Any = Non
         brain.front = (driver.screen.app, driver.screen.title)
         return None if task_id in cancelled else {"results": results, **seen}
 
+    def _cleanup_voice() -> None:
+        leaving.set()
+        local_voice.cancel_active()
+        for w in list(voice_threads):
+            w.join(timeout=5)
+
     while True:
         task = tasks.get()
         if task is None or leaving.is_set():
+            _cleanup_voice()
             return 0
         brain.agent_said()
         if task.get("type") == "remember":
@@ -3518,6 +3576,7 @@ def _serve(setting: Callable[[str, Any], Any], calls: Calls, *, stdin: Any = Non
             continue
         current["id"] = task_id
         if leaving.is_set():   # said between the two lines above
+            _cleanup_voice()
             return 0
         if swap.get("complete") is not None:
             brain.complete, brain.provider = swap.pop("complete"), swap["provider"]
