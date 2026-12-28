@@ -142,14 +142,9 @@ def test_the_first_version_can_be_published_as_it_is_written(release):
 
 
 def test_what_the_docs_say_is_true():
-    readme, security, page = ((ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "SECURITY.md", "talaria/desktop/plugin.js"))
-    for gone in ("Nothing prebuilt is downloaded", "built on your Mac |", "signed for your Mac alone"):
-        assert gone not in readme
-    for text in (readme, security):
-        assert "SHA-256" in text and "Apple has not signed it" in text
-    assert "prebuilt.json" in security and "talaria/app/build.sh" in security
-    assert "gh attestation verify Talaria-Live-mac.zip --repo otsoa-dubief/talaria" in security and mac_app.ARCHIVE == "Talaria-Live-mac.zip"
-    signer = re.search(r"--signer-workflow otsoa-dubief/talaria/(\S+)", security)[1]   # else any workflow of the repository would do
-    assert (ROOT / signer).is_file() and "actions/attest-build-provenance" in (ROOT / signer).read_text(encoding="utf-8")
-    assert "One or two minutes: the app is built on your Mac" not in page
-    assert "Run it again after each update" in security   # else the next update puts the downloaded app back
+    """The build for Hermes's catalogue: nothing already built is downloaded, so prebuilt.json is not there."""
+    readme, security = ((ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "SECURITY.md"))
+    assert not (SOURCES / "prebuilt.json").exists()
+    assert "Nothing already built is downloaded" in readme and "downloads no app already" in security
+    for gone in ("downloaded ready to use", "Downloads Talaria Live", "gh attestation verify"):
+        assert gone not in readme + security

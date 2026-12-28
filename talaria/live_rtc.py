@@ -1,10 +1,8 @@
-"""Talaria Live's voice: GPT-Live (OpenAI), on the user's OpenAI key, or on their Nous account (`nous_voice.py`).
+"""Talaria Live's voice: GPT-Live (OpenAI), on the user's OpenAI key.
 
 GPT-Live owns the voice (mic in, speech out) over WebRTC in client delegation: it decides when the user
 asked for something and hands it over; Talaria's brain (`brain.py`, a vision model on the user's Hermes
 access) looks at the screen and drives the Mac, and its answer goes back to GPT-Live to be said aloud.
-The Nous gateway accepts only this shape (it refuses `session.delegation.responses`), the same one
-Hermes's own GPT-Live voice uses.
 
 The app sends its WebRTC offer to the brain and gets only the answer. On an OpenAI key, the profile's own (`live.key`), the session
 is Talaria's from the start: its rules, its voice, its model. Hermes's voice settings are read, never changed.

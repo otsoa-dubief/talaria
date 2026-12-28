@@ -28,6 +28,9 @@ types, opens apps and fills in forms, then tells you what it did. You talk to it
 The thinking stays with Hermes: your model, your memory and your approval settings, with every session written into your
 Hermes history. One exception: on a Mac, the Gemini Live voice [sees the screen and acts by itself](#choose-your-brain).
 
+This is the build for Hermes's plugin catalog. The one on GitHub's `main` branch also opens GPT-Live on a Nous account, and downloads a Mac app
+already built.
+
 ## Highlights
 
 - **Works with the apps you have.** No integrations to install: it looks at the screen and uses the mouse and the keyboard.
@@ -90,7 +93,7 @@ a Mac, macOS then asks for the permissions again: remove Talaria Live from each 
 
 | System | Talaria Live | Notes |
 |---|---|---|
-| macOS 14 or later | Native Swift app, downloaded ready to use | Built by GitHub from this repository and [checked before it is installed](#what-talaria-installs-and-runs). It needs Screen Recording, Accessibility ("System & App Protection Override" since macOS 27.3) and Microphone; a small card guides you. |
+| macOS 14 or later | Native Swift app, built on your Mac | Your Mac builds it from the sources in the plugin, once it has Apple's command line tools. It needs Screen Recording, Accessibility ("System & App Protection Override" since macOS 27.3) and Microphone; a small card guides you. |
 | Windows 10 or later | Electron app | Electron is [downloaded and checked](#what-talaria-installs-and-runs). Gestures go through Hermes `computer_use`, whose driver Hermes installs on the way. Talaria looks at your main screen only, and cannot act in a window that runs as administrator (it says so). |
 | Linux (X11, Wayland) | Electron app | As on Windows, with the same limit to your main screen. Pasting at once needs `wl-clipboard` or `xclip`; else it types. |
 
@@ -132,17 +135,14 @@ restart the computer, then delete Talaria's folder, with its settings and histor
 Talaria is only as good as the model behind it: a strong one plans further and gets more right, a lighter one takes more steps.
 Pick yours on the Talaria page in Hermes, with its thinking effort (`none` to `xhigh`).
 
-Out of the box, the brain (GPT-5.4 mini) and the voice (GPT-Live) run on your Hermes subscription, within its
-included usage; with no account or key for a live voice, it is “Turn by turn”. The brain can run on any other model your Hermes reaches, if it reads images: an API key, or a ChatGPT
+Out of the box, the brain (GPT-5.4 mini) runs on your Hermes subscription, within its included usage, and the voice is
+“Turn by turn”, with what is set in Hermes. The brain can run on any other model your Hermes reaches, if it reads images: an API key, or a ChatGPT
 subscription (`hermes auth add openai-codex`, then a model such as `gpt-6-luna`). With several API-key services, the effort was
 tried on stand-ins, not on the real ones yet ([more](CHANGELOG.md#0183--2026-12-27)).
 
 The voice is yours to pick too, on every system. The keys go in Hermes, under Settings → Plugins → Talaria:
 
-- **GPT-Live** runs on your Nous account, with the voice chosen in Hermes. If Hermes is also signed in to ChatGPT or has
-  an OpenAI key, run `hermes config set voice.gpt_live.auth nous` so that the call goes on Nous (it also applies to
-  Hermes's own calls). Put an OpenAI API key in Talaria's settings, and it runs on that key instead (a ChatGPT subscription does not
-  include it).
+- **GPT-Live** runs on an OpenAI API key (a ChatGPT subscription does not include it).
 - **Gemini Live** runs on a Gemini API key, created at aistudio.google.com: put it there and the next session opens on it, unless you
   picked another voice on Talaria's page. On Windows and Linux it is the voice, and your model does the work. On a Mac it does the
   whole job: it hears, sees the screen and acts, without your agent or its memory; your model then serves requests from a Hermes
@@ -244,8 +244,8 @@ Everything below stays on your computer unless it says otherwise. No telemetry, 
 
 | | What | Where |
 |---|---|---|
-| **Network** | [What is listed above](#safety-and-privacy) goes to the brain model you picked, through Hermes's own provider, and to the voice service you picked (GPT-Live through your Hermes subscription or OpenAI key, Gemini Live, or the voice and dictation set in Hermes). A web search goes through Hermes's own `web_search`. When Nous refuses or does not answer, Talaria checks its portal. | Only while a session is open, or for a request made from your window |
-| **Install, macOS** | Downloads Talaria Live already built (about 8 MB) from this repository's GitHub releases, where a [public workflow](.github/workflows/mac-app.yml) builds it, and installs it only if its SHA-256 is the one written in the plugin ([more](SECURITY.md#the-mac-app-you-download)). Apple has not signed it. If it cannot be downloaded, or if you changed the sources, your Mac builds it, once it has Apple's command line tools. It opens with your Mac, with no microphone and no brain running until you call it; turn that off on Talaria's page in Hermes or in System Settings → General → Login Items. | `~/Applications/Talaria Live.app` |
+| **Network** | [What is listed above](#safety-and-privacy) goes to the brain model you picked, through Hermes's own provider, and to the voice service you picked (GPT-Live on your OpenAI key, Gemini Live, or the voice and dictation set in Hermes). A web search goes through Hermes's own `web_search`. When Nous refuses or does not answer, Talaria checks its portal. | Only while a session is open, or for a request made from your window |
+| **Install, macOS** | Your Mac builds Talaria Live from the Swift sources in the plugin, with Apple's command line tools (when they are missing, it opens Apple's own installer and waits). Nothing already built is downloaded. It opens with your Mac, with no microphone and no brain running until you call it; turn that off on Talaria's page in Hermes or in System Settings → General → Login Items. | `~/Applications/Talaria Live.app` |
 | **Install, Windows and Linux** | Downloads Electron once from its official GitHub release, at a pinned version checked against its SHA-256, and adds Talaria Live to the apps that start with your session (Windows: your user's Run key; Linux: XDG autostart). It keeps its brain, a Hermes process, running. The first time you ask from your window, or speak in “Turn by turn”, Hermes may install Whisper and download its model (about 150 MB), when it transcribes on this computer. No administrator rights. On a Linux system that restricts Chromium's sandbox (Ubuntu 24.04 is one), the app runs without that sandbox; it only loads its own files. | `%APPDATA%\Talaria`, `~/.local/share/Talaria` |
 | **Hermes settings** | A first install turns on Hermes's `computer_use` and `browser` toolsets, and nothing else; on Windows and Linux it also runs `hermes computer-use install` when the driver is missing. An update never changes them again. | Your Hermes config |
 | **Keys** | The keys are those of your Hermes profile, read there when a voice opens; the Gemini key does not follow a redirect to another address. What Talaria starts (the companion, the Mac app, your agent, the browser, the apps it opens) does not receive them. | Your Hermes profile |
@@ -287,9 +287,8 @@ update can turn a feature off but never stop the plugin from loading. `hermes pl
 | `model_tools.get_tool_definitions` | Schemas of web search and memory (`ctx.inventory()` gives names only); on Windows and Linux, also loads `computer_use` | Mac: the brain works without those tools. Windows and Linux: Talaria says it cannot act, and stops |
 | `tools.calls.handle_function_call` (`model_tools` in an older Hermes) | Batches go through Hermes's full tool path (hooks, approvals) | Falls back to the public `ctx.dispatch_tool` |
 | `tools.context.is_interrupted` | Stop pressed in Hermes stops a batch or an errand | Stop from the capsule still stops an errand, not a batch |
-| `hermes_cli.config.load_config` | Hermes's approval mode, allowed commands, voice, dictation language and toolsets | Talaria asks as if approvals were on; no GPT-Live voice on a Nous account |
+| `hermes_cli.config.load_config` | Hermes's approval mode, allowed commands, voice, dictation language and toolsets | Talaria asks as if approvals were on |
 | `agent.models_dev.get_model_capabilities` | Offers only models that see images | Every model is offered |
-| `speech.voice.live.gpt_live_status`, `speech.voice.live_engines` (`create_live_session`, `release_live_session`) | GPT-Live on a Nous account, all of it in `talaria/nous_voice.py` | That voice is unavailable; the others still work |
 | `agent.secret_scope`, `hermes_cli.urllib_security.open_credentialed_url` | A live voice on the keys of the Hermes profile | A live voice on a key is unavailable; “Turn by turn” still works |
 | `tools.computer_use.cua_backend_capture._linux_x11_active_window_id` | On X11, which window you were in when you asked from it | Talaria asks you to open it, instead of offering to do it in front of you |
 | `agent.message_sanitization.reasoning_replay_route` | Which services want the model's thoughts back between two steps | They may refuse the next step |

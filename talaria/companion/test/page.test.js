@@ -418,15 +418,14 @@ test('an install that stopped says what to run, or what was answered', async () 
   assert.match(await shown({ ...failed, installing: true, install_step: 'driver' }), /Hermes installe ce qu'il lui faut/)
 })
 
-test('the Mac app comes already built: the page says it downloads, and nothing of a build nor of Apple', async () => {
+test('the Mac app is built on the Mac: the page says so before it starts, and never that it downloads one', async () => {
   const builds = { en: /buil[dt]/i, fr: /constr/i, es: /constru/i, de: /gebaut|baut/i }
   for (const language of LANGUAGES) {
     const page = await open({ ...CLOSED, installed: false }, { language })
     const words = page.words
     assert.ok(page.text().includes(plain(words.installText)))
-    page.state({ ...CLOSED, installed: false, installing: true, install_step: 'get' })
-    assert.ok(page.text().includes(plain(words.stepGet)) && !page.text().includes(plain(words.installingSub)))
-    for (const said of [words.installText, words.stepGet, words.updateText, words.updatingText]) assert.doesNotMatch(said, builds[language], said)
+    assert.match(words.installText, builds[language])
+    assert.doesNotMatch(words.installText, /download|télécharg|descarg|heruntergeladen/i)
     page.state({ ...CLOSED, installed: false, installing: true, install_step: 'app' })
     assert.ok(page.text().includes(plain(words.installingSub)) && builds[language].test(words.installingSub))
   }
