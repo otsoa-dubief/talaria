@@ -117,6 +117,7 @@ _QUICK_KEYS = frozenset({
 _QUICK_POLLS = (0.15, 0.45)
 _WAIT_POLL = 0.25   # interval between AX reads for semantic wait (avoids pegging Electron/UIA threads)
 _WAIT_MAX_COND = 10.0   # cap when wait has an explicit until / until_gone condition (plain wait stays 5.0 s)
+_WAIT_BEGIN = 1.0   # what is to vanish may not show yet: an upload's bar comes a moment after the click
 _QUICK_NOTE = ("Could not confirm a change after this action (normal for a checkbox, toggle or multi-step batch): "
                "check the screen before repeating it or saying it is done.")
 
@@ -1388,13 +1389,18 @@ class Driver:
             return None
         if for_gone and start_app and self.screen.app and self.screen.app != start_app:
             return None
-        want = fold(needle)
-        if not want:
+        want, letters = fold(needle), needle.strip().casefold()
+        if not letters:
             return None
-        if want in fold(cover(self.screen.title or "")):
-            return True
+
+        def says(text: str) -> bool:
+            """Whole words, and not their contrary: « ok » is not in « Lookout », nor « done » in « Not done yet »."""
+            if not want:   # another writing than ours: its words are not told apart here
+                return letters in text.casefold()
+            before, found, _ = f" {fold(text)} ".partition(f" {want} ")
+            return bool(found) and (for_gone or _NOT_RE.search(before) is None)
         covered, _ = self.screen._cover()
-        if any(want in fold(label) for label in covered.values()):
+        if says(cover(self.screen.title or "")) or any(says(label) for label in covered.values()):
             return True
         if for_gone and not self.screen.whole:
             if self.screen.missing or (self.screen.cut and len(needle) > self.screen.cut):
@@ -1409,7 +1415,7 @@ class Driver:
         deadline = start + seconds
         start_app = "" if self.screen.hidden else (self.screen.app or "")
         absent_streak = 0
-        matched = False
+        matched = shown = False
         while not cancelled():
             present = self._screen_has(until or until_gone, for_gone=bool(until_gone), start_app=start_app)
             if not start_app and not self.screen.hidden and self.screen.app:
@@ -1420,11 +1426,11 @@ class Driver:
                     break
             elif present is False:
                 absent_streak += 1
-                if absent_streak >= 2:
+                if absent_streak >= 2 and (shown or self.clock() - start >= _WAIT_BEGIN):
                     matched = True
                     break
             else:
-                absent_streak = 0
+                absent_streak, shown = 0, shown or present is True
             if cancelled():
                 break
             left = deadline - self.clock()

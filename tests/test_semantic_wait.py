@@ -298,3 +298,37 @@ def test_wait_schema_exposes_until_fields_and_10s_hint_only_when_drive_is_enable
     win_wait = next(t for t in seen_tools["win"] if t["function"]["name"] == "wait")
     props = win_wait["function"]["parameters"]["properties"]
     assert "until" in props and "until_gone" in props and "10" in props["seconds"]["description"]
+
+
+def _waits(frames: list[list[str]], args: dict[str, Any]) -> dict[str, Any]:
+    now, reads = [0.0], [0]
+
+    def call(got: dict[str, Any]):
+        if got.get("action") != "capture":
+            return {"ok": True}
+        labels = frames[min(reads[0], len(frames) - 1)]
+        reads[0] += 1
+        return _ax("App", "Work", [(n, "text", label) for n, label in enumerate(labels, 1)])
+
+    drv = Driver(call, Policy(), platform="win32", sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0],
+                 elevated=lambda *a: False)
+    drv.look()
+    return drv.step("wait", args, lambda: False)
+
+
+def test_until_is_whole_words_and_never_its_contrary():
+    for there, wanted, seen in [("Lookout", "ok", False), ("Downloading 40 percent", "download", False), ("Not done yet", "done", False),
+                                ("Pas encore envoyé", "envoyé", False), ("Noch nicht fertig", "fertig", False), ("No descargado", "descargado", False),
+                                ("Done", "done", True), ("Upload done (3 files)", "done", True), ("Envoyé à 14 h", "envoye", True),
+                                ("Not found", "not found", True), ("No results", "no results", True),
+                                ("下载完成", "完成", True), ("Готово", "готово", True), ("Загрузка", "готово", False)]:
+        assert _waits([[there]], {"seconds": 1, "until": wanted})["matched"] is seen, (there, wanted)
+
+
+def test_until_gone_gives_what_is_awaited_the_time_to_come_first():
+    """« Envoyer », then « Uploading » shows half a second later: it is not over before it began."""
+    late = _waits([["Send"]] * 4 + [["Uploading"]] * 4 + [["Sent"]], {"seconds": 8, "until_gone": "Uploading"})
+    assert late["matched"] is True and late["waited"] >= 2.0
+    assert _waits([["Uploading"], ["Uploading"], ["Sent"]], {"seconds": 8, "until_gone": "Uploading"})["waited"] <= 1.0   # seen, then gone
+    never = _waits([["Sent"]], {"seconds": 8, "until_gone": "Uploading"})
+    assert never["matched"] is True and 1.0 <= never["waited"] <= 2.0   # already over when the wait began
