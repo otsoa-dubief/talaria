@@ -2,6 +2,16 @@
 
 What changes for the person using Talaria, version by version. Dates are when the version was published.
 
+## 0.19.2 — 2026-12-31
+
+- Windows and Linux: "scroll down", "scroll to top" and, in a browser, "go back" are done at once, without waiting for the model, as
+  they already were on a Mac. By @WissiW (#19).
+- Windows and Linux: Talaria can wait for a word to show on the screen, or to go, for up to ten seconds, and moves on as soon as it does
+  instead of waiting a fixed time. By @WissiW (#33).
+- When a step changes nothing on the screen, the same picture is not sent to the model a second time. By @WissiW (#34).
+- The words beside an "I am human" box tick it too on some sites: Talaria leaves them to you as well. Found by @WissiW.
+- Mac, with the voice "Turn by turn": a "no" is always answered. Now and then, Talaria said nothing after it.
+
 ## 0.19.1 — 2026-12-30
 
 - Talaria no longer ticks "I'm not a robot" and the like: it leaves that box to you, when it recognises it by its name. By @WissiW
