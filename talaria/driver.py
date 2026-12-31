@@ -34,7 +34,7 @@ from .companion_setup import own_environment
 from .gestures import SETTINGS
 from .i18n import short, tr
 from .safety import (DEFAULT_BLOCKED_APPS, DELETE_WORDS, INPUT_ACTIONS, LONG_COMMAND, MARK, PAY_WORDS, PIECES, STANDS_FOR, UNSEEN, Policy, access_asked, amounts, canon_keys, captcha_refused, cover, cover_all, dialog_asks, kind,
-                     ends_line, exact, hands_over, hidden_in, identifies, is_bin, is_captcha_control, is_code_editor, is_document, is_editor, is_screen, is_terminal, mails_in, marked, may_run, may_say, nameless,
+                     ends_line, exact, hands_over, hidden_in, identifies, is_bin, is_captcha_caption, is_captcha_control, is_code_editor, is_document, is_editor, is_screen, is_terminal, mails_in, marked, may_run, may_say, nameless,
                      names_a_thing, never_typed, no_message, off_limits, on_web, only_addresses, opens_to_all, other_icon, password_title, payment_in_pieces, pays_here, pieces_of, plain_address, presses, program, receives, risky,
                      says_enough, sends_out, site_in_front, things, titled, typed_keys, writes_to, yes_for)
 
@@ -1746,12 +1746,32 @@ class Driver:
                     bx, by, bw, bh = other.box
                     if bx <= px <= bx + bw and by <= py <= by + bh and is_captcha_control(other.label, other.role):
                         return True
+        return self._beside_captcha(control, xy)
+
+    def _beside_captcha(self, control: Optional[Control], xy: Optional[tuple[float, float]]) -> bool:
+        """On the words of a check that is on the screen, or between its box and them: a click there ticks it as well."""
+        checks = self._captchas()
+        for words in [c for c in self.screen.controls.values() if is_captcha_caption(c.label, c.role)] if checks else []:
+            if words is control:
+                return True
+            if xy is None or words.box is None:
+                continue
+            x, y, w, h = words.box
+            left, top, right, bottom = x, y, x + w, y + h
+            for bx, by, bw, bh in (c.box for c in checks if c.box is not None):
+                if by < bottom and top < by + bh and max(bx - right, left - bx - bw) <= 2 * bh:   # the same line, side by side
+                    left, top, right, bottom = min(left, bx), min(top, by), max(right, bx + bw), max(bottom, by + bh)
+            if left <= xy[0] <= right and top <= xy[1] <= bottom:
+                return True
         return False
 
+    def _captchas(self) -> list[Control]:
+        """Those that a click or a key could tick. The badge that many sites show in a corner has nothing to press."""
+        return [c for c in self.screen.controls.values()
+                if is_captcha_control(c.label, c.role) and (kind(c.role) in ("case", "bouton") or "security challenge" in fold(c.label))]
+
     def _screen_has_captcha(self) -> bool:
-        """One that a key could tick. The badge that many sites show in a corner has nothing to press."""
-        return any(is_captcha_control(c.label, c.role) and (kind(c.role) in ("case", "bouton") or "security challenge" in fold(c.label))
-                   for c in self.screen.controls.values())
+        return bool(self._captchas())
 
     def _refused(self, cu: dict[str, Any], policy: Optional[Policy] = None) -> Optional[dict[str, Any]]:
         verdict = self._verdict(cu, policy or self.policy)

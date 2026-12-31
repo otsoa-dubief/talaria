@@ -1733,6 +1733,15 @@ def is_captcha_control(label: str, role: str = "") -> bool:
         return False
     if role and kind(role) in _CAPTCHA_EXEMPT_KINDS:
         return False
+    return _names_captcha(label)
+
+
+def is_captcha_caption(label: str, role: str) -> bool:
+    """The words of such a check, as plain text: beside the box, they tick it too (hCaptcha listens to its whole frame)."""
+    return re.sub(r"[^a-z]+", "", (role or "").lower()) in ("text", "statictext", "axstatictext", "label") and _names_captcha(label or "")
+
+
+def _names_captcha(label: str) -> bool:
     folded = unicodedata.normalize("NFKD", label.replace("ß", "ss").replace("ẞ", "ss"))
     folded = "".join(ch for ch in folded if not unicodedata.combining(ch)).lower()
     cleaned = re.sub(r"[^a-z0-9]+", " ", folded).strip()

@@ -5954,6 +5954,12 @@ enum SelfTest {
             let got = [refused("click", [:])] + (role.isEmpty ? [] : [refused("type_text", ["text": "x"]), space, blank])
             check("Prouver qu'on est humain leur revient : « \(name.prefix(40)) » (\(role))", !got.contains(!theirs), "\(got)")
         }
+        for (role, shown, theirs) in [("AXStaticText", "AXCheckBox", true), ("AXStaticText", "AXButton", true), ("AXStaticText", "AXLink", false), ("AXStaticText", "", false), ("AXLink", "AXCheckBox", false)] {
+            let window = shown.isEmpty ? [] : [ScreenControl(id: 1, role: shown, label: "I am human", frame: .zero)]
+            let verdict = guardian.check(tool: "click", args: ["label": "I am human"], at: nil, aimed: (role: role, name: "I am human"), front: { Front(controls: window) })
+            let refused = { if case .block = verdict { return true }; return false }()
+            check("Le texte à côté de la case « I am human » vaut la case (\(role), \(shown.isEmpty ? "seul" : shown))", refused == theirs, "\(verdict)")
+        }
         for (wanted, there, expected) in opposites {
             check("« \(wanted) » \(expected ? "ne clique pas sur" : "peut désigner") « \(there) »", Snapper.opposed(wanted, there) == expected, "")
         }

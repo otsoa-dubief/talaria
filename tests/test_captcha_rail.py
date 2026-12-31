@@ -149,3 +149,35 @@ def test_a_space_goes_on_where_a_site_only_shows_the_badge(name: str, args: dict
         drv = Driver(call, Policy(), platform="linux", sleep=lambda _: None, elevated=lambda *a: False)
         drv.look()
         assert drv.step(name, args, lambda: False)["ok"] is goes, (role, label)
+
+
+@pytest.mark.parametrize("args,goes", [
+    ({"element": 2, "label": "I am human"}, False),       # hCaptcha ticks its box for a click anywhere in its frame, its words included
+    ({"element": 2}, False),
+    ({"x": 140, "y": 140}, False),                        # the same words, by their place
+    ({"x": 70, "y": 140}, False),                         # between the box and its words
+    ({"element": 3, "label": "Privacy"}, True),
+    ({"element": 4, "label": "Sign in"}, True),
+])
+def test_the_words_beside_the_box_are_the_box(args: dict[str, Any], goes: bool):
+    def call(got: dict[str, Any]):
+        if got.get("action") == "capture":
+            return _ax_dict("Chrome", "Login", [(1, "CheckBox", "I am human", [30, 90, 41, 41]), (2, "Text", "I am human", [110, 100, 120, 22]),
+                                                (3, "Hyperlink", "Privacy", [250, 130, 40, 14]), (4, "Button", "Sign in", [30, 200, 120, 40])])
+        return {"windows": [{"app": "Chrome", "title": "Login"}]} if got.get("action") == "list_windows" else {"ok": True}
+
+    drv = Driver(call, Policy(), platform="win32", sleep=lambda _: None, elevated=lambda *a: False)
+    drv.look()
+    done = drv.step("click", args, lambda: False)
+    assert (done["ok"], done.get("refused", False)) == (goes, not goes)
+
+
+def test_the_same_words_alone_in_a_page_are_only_words():
+    def call(got: dict[str, Any]):
+        if got.get("action") == "capture":
+            return _ax_dict("Chrome", "News", [(1, "Text", "I am human", [110, 100, 120, 22]), (2, "Hyperlink", "Home", [20, 20, 80, 24])])
+        return {"windows": [{"app": "Chrome", "title": "News"}]} if got.get("action") == "list_windows" else {"ok": True}
+
+    drv = Driver(call, Policy(), platform="linux", sleep=lambda _: None, elevated=lambda *a: False)
+    drv.look()
+    assert drv.step("click", {"element": 1}, lambda: False)["ok"] is True

@@ -897,8 +897,9 @@ final class SafetyGuard {
         + "|widget containing (checkbox for h ?captcha|a cloudflare) security challenge"
         + "|(re ?captcha|h ?captcha|cloudflare turnstile|turnstile|captcha)( (checkbox|challenge|verification|widget|check|case|verificacion|prufung))?)$"
 
-    static func provesHuman(_ names: [Consent.Named]) -> String? {
-        names.first { !["lien", "onglet", "ligne", "champ", "menu", "texte"].contains($0.kind)
+    /// `words`: the plain text that says it, instead of the control.
+    static func provesHuman(_ names: [Consent.Named], words: Bool = false) -> String? {
+        names.first { (words ? $0.kind == "texte" : !["lien", "onglet", "ligne", "champ", "menu", "texte"].contains($0.kind))
             && has(fold($0.name).replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces), human) }?.name
     }
 
@@ -940,7 +941,9 @@ final class SafetyGuard {
         }
         /// Theirs to do, whoever asks.
         func theirs(_ names: [Consent.Named]) -> Verdict? {
-            Self.provesHuman(names).map { .block(L("« %@ » est protégé : Talaria n'y touche pas. L'utilisateur le fait lui-même.", Consent.short($0))) }
+            // Its words beside the box tick it too: hCaptcha listens to its whole frame.
+            let beside = Self.provesHuman(names, words: true).flatMap { Self.provesHuman(front().window.filter { ["case", "bouton"].contains($0.kind) }) == nil ? nil : $0 }
+            return (Self.provesHuman(names) ?? beside).map { .block(L("« %@ » est protégé : Talaria n'y touche pas. L'utilisateur le fait lui-même.", Consent.short($0))) }
         }
         func click(_ name: String) -> Verdict { .ask(L("Je clique sur « %@ » ?", Consent.short(name)), control: "", kind: "send") }
         func press(_ combo: String) -> Verdict { .ask(L("J'appuie sur %@ pour envoyer ?", Activity.keys(combo)), control: "", kind: "send") }
