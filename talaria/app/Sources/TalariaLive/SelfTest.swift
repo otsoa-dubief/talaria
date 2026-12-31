@@ -1708,6 +1708,9 @@ enum SelfTest {
     /// On the screen itself, for two seconds: a view drawn on its own can look right and be wrong in a window. macOS has no picture of one that is off the screen.
     @_optimize(none) private static func realTop(_ photos: String?) {
         func look<T>(_ work: @escaping () -> T) -> T { DispatchQueue.main.sync(execute: work) }
+        // It shows on their screen and takes the keyboard: never while someone is using this Mac.
+        let used = [CGEventType.keyDown, .leftMouseDown, .mouseMoved, .scrollWheel].map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? 0
+        guard used > 120 else { return line("  – Le halo sur l'écran : sauté (quelqu'un se sert de ce Mac)") }
         let skipped = "  – Le halo sur l'écran : sauté (écran en veille)"
         guard CGDisplayIsAsleep(CGMainDisplayID()) == 0, let real = look({ NSScreen.screens.first.map { ($0.frame, $0.visibleFrame) } }) else { return line(skipped) }
         let top = real.0.maxY - 37.5, left = real.0.midX - 104
