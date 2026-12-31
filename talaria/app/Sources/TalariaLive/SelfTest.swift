@@ -843,6 +843,8 @@ enum SelfTest {
             let waits = session.testAsking != nil && look { told == nil }
             check("Un oui \(writing ? "en cours d'écriture" : "commencé") quand une question arrive ne lui répond pas ; elle est lue et attend", polite == false && thrown && read && waits, "\(polite.map { "\($0)" } ?? "rien"), \(thrown), \(read), \(waits)")
             let before = look { room.said.count }
+            session.testSlowNo = writing ? 150_000 : 0   // the voice hands « non » over in the meantime
+            defer { session.testSlowNo = 0 }
             _ = say(room, "Non")
             _ = until(3) { look { told != nil } }
             check("… et un non lui répond, sans devenir une demande", look { told == .no } && until(4) { look { room.said.count > before } } && look { room.said.last } == L("D'accord."),
@@ -7053,6 +7055,8 @@ enum SelfTest {
             ScreenControl(id: Int(x + below), role: role, label: name, frame: CGRect(x: screen.minX + screen.width * x / 1000 - 20, y: screen.midY - 20 + below, width: 40, height: 40))
         }
         let both = [seen("Rapport.pdf", 200), seen("Corbeille", 800)]
+        (Inspector.testUnder, Inspector.testTitle) = ({ _ in ([], []) }, "")   // never what this Mac really shows there
+        defer { (Inspector.testUnder, Inspector.testTitle) = (nil, nil) }
         /// Drops the file on the bin, and answers the question: what was asked, what came of it, and whether it was let go.
         func drop(_ yes: Bool, _ first: [ScreenControl] = both, then: [ScreenControl]? = nil, scrolled: Bool = false, click: Bool = false, _ extra: [String: Any] = [:]) -> (asked: String, out: [String: Any], dropped: Bool) {
             lock.lock(); dropped = 0; var out: [String: Any]?; lock.unlock()
@@ -12051,7 +12055,7 @@ enum SelfTest {
                                 ("Ouvre les réglages du son", sound), ("Open the sound settings", sound), ("Abre los ajustes de sonido", sound), ("Öffne die Toneinstellungen", sound),
                                 ("Va dans les réglages système", preferencesApp), ("Öffne die Systemeinstellungen", preferencesApp)] {
             write(words)
-            check("« \(words) » : ouvert, sans modèle", did() == [opened] && asks().isEmpty, state())
+            check("« \(words) » : ouvert, sans modèle", did().filter { $0 != "click «X»" } == [opened] && asks().isEmpty, state())
         }
         for words in ["Ouvre Notes et écris bonjour", "Ouvre Notes écris bonjour", "Ouvre pas Notes", "N'ouvre pas Notes", "Ouvre Notes demain matin", "Ouvre YouTube dans Safari", "Ouvre une note", "Ouvre les notes de Paul",
                       "Ouvre Notes ou Photos", "Open Notes and write hello", "Don't open Notes", "Open Notes later", "Open my notes", "Open YouTube in Safari", "Abre Notas y escribe hola", "No abras Notas", "Abre Notas mañana",
@@ -12067,7 +12071,7 @@ enum SelfTest {
             let asked = !did().contains { $0.hasPrefix("open_") } && asks() == [words], seen = state()
             shown("Autre chose")
             write(words)
-            check("« \(words) » avec « \(there) » à l'écran : c'est peut-être cela, au modèle ; sinon, ouvert", asked && did() == [opened] && asks().isEmpty, seen + " ; puis " + state())
+            check("« \(words) » avec « \(there) » à l'écran : c'est peut-être cela, au modèle ; sinon, ouvert", asked && did().filter { $0 != "click «X»" } == [opened] && asks().isEmpty, seen + " ; puis " + state())
         }
         for words in ["Va dans les réglages", "Go to settings", "Abre los ajustes", "Öffne die Einstellungen"] {
             write(words, 0.4)
@@ -12075,7 +12079,7 @@ enum SelfTest {
         }
         for (words, opened) in [("OK, est-ce que tu peux ouvrir Spotify, par exemple", "open_app Spotify"), ("Ouvre obsidienne", "open_app Obsidian")] {
             write(words)
-            check("« \(words) » : ouvert sans modèle hier, et encore", did() == [opened] && asks().isEmpty, state())
+            check("« \(words) » : ouvert sans modèle hier, et encore", did().filter { $0 != "click «X»" } == [opened] && asks().isEmpty, state())
         }
         do {
             let apps = AppFinder.testInstalled

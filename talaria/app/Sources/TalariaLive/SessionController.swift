@@ -1673,6 +1673,7 @@ final class SessionController {
         if let previous { withdraw(previous) }  // a new request while one runs: the user redirected Talaria
         let settle = Settings.shared.data.delegationSettle
         actions.async {
+            usleep(self.testSlowNo * 2)
             // The words trail the voice: wait until some have come and they pause (or 1.5 s without any).
             while !self.stopRequested && Date().timeIntervalSince(opened) < 4 {
                 self.talk.lock()
@@ -2893,9 +2894,11 @@ final class SessionController {
         Activity.main { $0.dropPlan() }
     }
 
-    private func cancelTask(say: String?) {
+    /// `only`: the task that ran when they said no. Their words may meanwhile have been handed over as another one, which answers them.
+    private func cancelTask(say: String?, only: String?? = .none) {
         talk.lock()
         let current = activeTask
+        if let only, only != current { return talk.unlock() }
         activeTask = nil
         talk.unlock()
         guard let current else { return }
@@ -4406,8 +4409,8 @@ final class SessionController {
 
     private var asking: Bool { talk.lock(); defer { talk.unlock() }; return question.map { $0.answer == nil } ?? false }
 
-    /// Self-test: seconds a question waits.
-    var testAskSeconds = 60
+    /// Self-test: seconds a question waits; and a slow Mac: a « non » handed over while it still stops what ran (microseconds).
+    var testAskSeconds = 60, testSlowNo: UInt32 = 0
 
     private static func moved() -> [String: Any] {
         ["ok": false, "ended": L("Quelque chose a changé entre-temps, alors je n'ai rien fait. Je recommence ?"),
@@ -4557,11 +4560,12 @@ final class SessionController {
             if said == .no { refusedAt = Date() }
             question!.answer = false
             endpointTicket += 1
-            let ticket = endpointTicket
+            let ticket = endpointTicket, current = activeTask
             talk.unlock()
             Trace.log("\(said == .no ? "REFUSÉ" : "AUTRE CHOSE pendant la question") : \(Trace.size(open.words))")
             cancelAll()
-            cancelTask(say: nil)
+            usleep(testSlowNo)
+            cancelTask(say: nil, only: current)
             DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15) { self.endpoint(ticket) }
             return
         }
