@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .driver import OURS, INPUT_ACTIONS, Ended, is_overlay
+from .driver import OURS, is_overlay
 from .i18n import tr
 
 TABLE_PATH = Path(__file__).resolve().parent / "fastpath_table.json"
@@ -433,32 +433,7 @@ class FastPath:
                 return
             send({"type": "result", **about, "name": call.get("name"), "ok": bool(out.get("ok", True))})
 
-        # Revalidate the admitted screen right before any input call so Driver refreshes
-        # (_renumber / _find_again during first-session approval) can never dispatch to a drifted window.
-        drift_reason: list[str] = []
-        orig_raw_call = getattr(driver, "raw_call", None)
-        if callable(orig_raw_call):
-            def _guarded_raw_call(args: dict[str, Any]) -> Any:
-                if str(args.get("action") or "") in INPUT_ACTIONS:
-                    cur = driver.screen
-                    cur_app = str(getattr(cur, "app", "") or "").strip()
-                    cur_title = str(getattr(cur, "title", "") or "").strip()
-                    if expected_window is not None and not _same_window(expected_window, cur_app, cur_title):
-                        drift_reason.append("window_gone")
-                        raise Ended("moved")
-                    if bool(getattr(cur, "hidden", False)):
-                        drift_reason.append("protected")
-                        raise Ended("moved")
-                    if cur_app != front_app or not _admitted_screen(cur_app, cur_title, cmd["kind"]):
-                        raise Ended("moved")
-                return orig_raw_call(args)
-
-            driver.raw_call = _guarded_raw_call
-        try:
-            results = driver.run(calls, cancelled, _told)
-        finally:
-            if callable(orig_raw_call):
-                driver.raw_call = orig_raw_call
+        results = driver.run(calls, cancelled, _told)
         if cancelled() or not results:
             self.forget()
             return None
@@ -471,15 +446,6 @@ class FastPath:
         first_fail = next((o for o in outs if not o.get("ok", True)), None)
         if first_fail is not None:
             self.forget()
-            if drift_reason:
-                if drift_reason[0] == "window_gone":
-                    send({"type": "done", "id": task_id, "text": _window_gone_message(), "ended": True})
-                    return None
-                if drift_reason[0] == "protected":
-                    msg = _protected_message()
-                    keep(words, msg)
-                    send({"type": "done", "id": task_id, "text": msg})
-                    return None
             if first_fail.get("ended"):
                 msg = str(first_fail["ended"])
                 keep(words, msg)

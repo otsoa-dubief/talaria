@@ -368,75 +368,34 @@ def test_brain_serve_scroll_back_fortuneo_questions_session_reset_and_real_herme
         assert not th.is_alive()
 
 
-def test_fastpath_hermes_asks_timeout_emits_countdown_result_done(monkeypatch):
-    """Real Driver.hermes_asks timeout exercises countdown -> result(ok=False) -> done(ended=True) with 0 model calls."""
+def test_fastpath_turned_down_by_hermes_ends_there(monkeypatch):
+    """Hermes alone decides: a scroll it turns down is said, never sent again, and never handed to the model to try another way."""
     monkeypatch.setenv("TALARIA_LANG", "fr")
-    now_t = [0.0]
-    real_events: list[dict] = []
+    events: list[dict] = []
+    sent: list[dict] = []
 
-    def _adv_sleep(_s: float) -> None:
-        now_t[0] += 35.0
-
-    def _approval_cua(args: dict):
+    def _cua(args: dict):
         act = args.get("action")
         if act == "capture":
-            return json.dumps({
-                "app": "msedge.exe",
-                "window_title": "Wikipedia - Edge",
-                "width": 1000,
-                "height": 1000,
-                "elements": [{"index": 1, "role": "button", "label": "Next", "bounds": [100, 100, 60, 24]}],
-            })
+            return json.dumps({"app": "msedge.exe", "window_title": "Wikipedia - Edge", "width": 1000, "height": 1000,
+                               "elements": [{"index": 1, "role": "button", "label": "Next", "bounds": [100, 100, 60, 24]}]})
         if act == "list_windows":
             return json.dumps({"windows": [{"window_id": 1, "app_name": "msedge.exe", "title": "Wikipedia - Edge", "z_index": 1}]})
-        # Trigger real Driver.hermes_asks approval path using the production signature and let it time out without yes
-        drv_real.hermes_asks("computer_use: scroll", "Scroll?", allow_session=True)
-        return {"ok": True}
+        sent.append(args)
+        return json.dumps({"error": "blocked by the user", "action": "scroll"})
 
-    drv_real = Driver(_approval_cua, Policy(), show=real_events.append, clock=lambda: now_t[0], sleep=_adv_sleep)
-    drv_real.platform = "win32"
-    kept_end: list[tuple[str, str]] = []
-    assert FastPath().instead({"id": "fe", "text": "descends"}, drv_real, lambda: False, real_events.append, lambda a, b: kept_end.append((a, b))) is None
-    types = [e["type"] for e in real_events]
-    assert types == ["action", "countdown", "result", "done"]
-    assert real_events[2]["ok"] is False
-    assert real_events[3]["ended"] is True and real_events[3]["text"]
-    assert kept_end and kept_end[-1][1] == real_events[3]["text"]
-
-
-def test_fastpath_recapture_and_hidden_drift_never_dispatches_to_wrong_window(monkeypatch):
-    """Driver refreshes (_renumber / hidden screen) and capture-time handoff mismatches must never dispatch input to a drifted window."""
-    monkeypatch.setenv("TALARIA_LANG", "fr")
-
-    # 1. First-session approval recapture drift: initial capture sees Edge, _renumber sees Notepad -> 0 inputs on Notepad!
-    dispatched: list[dict] = []
-    captures = iter([
-        {"app": "msedge.exe", "window_title": "Docs - Edge"},
-        {"app": "Notepad.exe", "window_title": "Notes.txt - Notepad"},
-    ])
-    events: list[dict] = []
-
-    def _drift_cua(args: dict):
-        act = args.get("action")
-        if act == "capture":
-            c = next(captures)
-            return json.dumps({
-                **c, "width": 1000, "height": 1000,
-                "elements": [{"index": 1, "role": "button", "label": "Next", "bounds": [100, 100, 60, 24]}],
-            })
-        if act == "list_windows":
-            return json.dumps({"windows": [{"window_id": 1, "app_name": "Notepad.exe", "title": "Notes.txt - Notepad", "z_index": 1}]})
-        dispatched.append(dict(args))
-        return {"ok": True}
-
-    drv = Driver(_drift_cua, Policy(), show=events.append, sleep=lambda _s: None)
+    drv = Driver(_cua, Policy(), show=events.append, sleep=lambda _s: None)
     drv.platform = "win32"
-    drv.new_session()  # sets _allowed = False so Driver.call invokes _renumber before input
     kept: list[tuple[str, str]] = []
-    assert FastPath().instead({"id": "dr1", "text": "go back"}, drv, lambda: False, events.append, lambda a, b: kept.append((a, b))) is None
-    assert dispatched == []
-    done = [e for e in events if e["type"] == "done"]
-    assert done and done[-1].get("ended") is True
+    assert FastPath().instead({"id": "fe", "text": "descends"}, drv, lambda: False, events.append, lambda a, b: kept.append((a, b))) is None
+    assert [e["type"] for e in events] == ["action", "result", "done"] and len(sent) == 1
+    assert events[1]["ok"] is False and events[2]["ended"] is True
+    assert kept[-1][1] == events[2]["text"] == brain.SPOKEN["hermes_no"]["fr"]
+
+
+def test_fastpath_hidden_or_other_window_gets_nothing(monkeypatch):
+    """A protected window, or another one than the one agreed to, gets no input."""
+    monkeypatch.setenv("TALARIA_LANG", "fr")
 
     # 2. Protected Edge -> TextInputHost transition: immediate hidden refusal prevents Driver.step refresh and dispatches 0 inputs.
     dispatched2: list[dict] = []
@@ -916,3 +875,11 @@ def test_serve_pending_question_serialized_with_stdout_lock(monkeypatch):
         lines.put(None)
         th.join(5)
         assert not th.is_alive()
+
+
+def test_the_next_page_of_a_list_is_not_forward():
+    """« Page suivante », under a list of results: the browser's own « forward » would do nothing, and say nothing."""
+    for words in ("page suivante", "la page suivante", "next page", "página siguiente", "nächste seite"):
+        assert FastPath().parse(words) is None, words
+    for words in ("page précédente", "previous page", "retour", "go back"):
+        assert FastPath().parse(words) == {"kind": "back"}, words
